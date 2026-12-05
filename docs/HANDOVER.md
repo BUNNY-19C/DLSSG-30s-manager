@@ -2,7 +2,7 @@
 
 面向接手本项目的人（或未来的自己）。README 讲"怎么用"，这里讲"为什么这么做、改的时候会踩到什么"。
 
-- 当前版本：**v1.14.0**（适配上游 0.4.2；v1.13.0 为核心重构：.NET 10、计划/执行分离、版本清单、按需提权、崩溃恢复、命令行版）
+- 当前版本为 **v1.15.0**，适配上游 0.4.3。完整包新增光线重建，INI 新增帧生成模式、超分档位与调试选项，适配细节见第 9 节。
 - **上游 0.4.2**：布局与 INI 结构都没变，只需新增 `Payload/Manifests/0.4.2.json` 并改 `ModFetcher.SupportedRelease`。两处需要留意：
   - **`[XeSSFG] UseHudless=Auto` 语义变了**：0.4.2 起 Auto 与 `0` 相同（整幅画面含 UI 一起插值），不再是"优先用无 HUD 画面"。管理器照原值写，界面文案已改。
   - 新增 `[Logging] Directory` 键（日志目录）。管理器不覆写它，沿用上游模板值；自己加的进阶键只有 `FrameTiming`。
@@ -177,9 +177,9 @@ mod/                                下载得到的上游负载，不入库
 
 ### 4.7 INI 模板与 schema 演进
 
-`IniTemplate.Render` **只覆写模板里已存在的键**。上游换 schema 时（0.2.x 的 Router/KernelImage → 0.3.x 的 Enabled/Optimized/Preset），旧键自然不写、新键自然生效，不需要分支。`IsLegacySchema`（检测 `Router=`）决定界面显示哪组控件。
+`IniTemplate.Render` 通常只覆写模板里已存在的键。上游换 schema 时（0.2.x 的 Router/KernelImage → 0.3.x 的 Enabled/Optimized/Preset），旧键自然不写、新键自然生效。`IsLegacySchema`（检测 `Router=`）决定界面显示哪组控件。可选的逐帧计时和 0.4.3 调试键按各自 schema 写入。
 
-**按节写入**：`[Runtime] Mode` 保留上游模板值，`[SuperResolution] Mode` 写显式超分模式；`Optimized` / `Preset` 写 `[DLSSG]`，`FlowResolution` / `UseHudless` 写 `[XeSSFG]`，`FrameTiming` 写 `[Logging]`。节外同名键不被误写。
+**按节写入**。`[DLSSG]`、`[XeSSFG]`、`[SuperResolution]` 与 `[RayReconstruction]` 分别写各自的 `Mode`，`[Runtime] Mode` 沿用模板。`Optimized` / `Preset` 写 `[DLSSG]`，`FlowResolution` / `UseHudless` 写 `[XeSSFG]`，`FrameTiming` 写 `[Logging]`。
 
 ### 4.8 MVVM 视图模型拆分（v1.12.0）
 
@@ -300,7 +300,16 @@ Invoke-WebRequest "https://raw.githubusercontent.com/$r/$ref/version.dll" -OutFi
 
 ---
 
-## 9. 协作约定
+## 9. 上游 0.4.3 适配记录（v1.15.0）
+
+- **清单与签名**。`Payload/Manifests/0.4.3.json` 嵌入 17 个文件条目，运行库构建仍为 310.9。追加 `CA221AE4669D95DBECD1A24055C772D66CB5A4AF`（`CN=DLSSG for SM86`）并保留两个旧项目指纹。NVIDIA 证书沿用既有验证规则。
+- **完整包和文件归属**。0.4.3 的完整包需要 `sr/` 和 `rr/` 各两份 DLL。ZIP 导入先匹配清单，再按该清单判断完整包，因此 0.4.1 / 0.4.2 完整包仍可导入。`ModSource.RuntimeFiles` 收录 `dlssg_sm86/rr/` 两个文件，沿用部署记录、状态检查、提权路径校验与恢复清理。NVIDIA 的 `nvngx_dlssd.dll` 沿用记录哈希判定归属。
+- **按版本校验配置**。0.4.3 增加两个独立的插帧模式、四个超分模式及光线重建模式。`[Debug]` 支持 `DebugHud` 与 `ToggleOfficialKey`，默认模板没有该节时保持省略。热切键在配置校验和渲染前分别验证，库读取时清除带控制字符的旧值。应用快照中的新增字段使用上游出厂默认值。
+- **回归覆盖**。测试检查五个 `Mode` 节、日志目录、调试键、新旧完整包识别、旧快照、双语键集合，以及光线重建文件的部署、记录、状态和恢复。 [上游 0.4.3 发布说明](https://github.com/sdli1995/dlssg_for_sm86/releases/tag/0.4.3)
+
+---
+
+## 10. 协作约定
 
 - **issue 回复是给外部用户看的**：大白话讲原因、给可操作步骤、版本号只提最新；实现细节留在 commit message 与代码注释里。
 - **README 一切从简**，游戏特有事项集中在页首的注意事项块。

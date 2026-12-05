@@ -11,7 +11,7 @@ public class PayloadTests
         public string Staging => _temp.Path;
         public PayloadManifest Manifest { get; }
 
-        public StagedRelease(string version = "9.9.9", bool full = true)
+        public StagedRelease(string version = "9.9.9", bool schema043 = false)
         {
             var files = new List<PayloadFile>();
             void Add(string source, string destination, PayloadFileKind kind, PayloadSigner signer, PayloadPackageKind package, byte[] bytes)
@@ -27,19 +27,25 @@ public class PayloadTests
             }
 
             Add("dlssg_sm86.ini", "dlssg_sm86.ini", PayloadFileKind.Config, PayloadSigner.None, PayloadPackageKind.Base,
-                System.Text.Encoding.UTF8.GetBytes(DeploymentFixture.Ini041 + "\n; " + Guid.NewGuid()));
+                System.Text.Encoding.UTF8.GetBytes((schema043 ? DeploymentFixture.Ini043 : DeploymentFixture.Ini041) +
+                    "\n; " + Guid.NewGuid()));
             Add("version.dll", "version.dll", PayloadFileKind.Proxy, PayloadSigner.Project, PayloadPackageKind.Base, DeploymentFixture.Random());
             Add("alternatives/winmm.dll", "altnative/winmm.dll", PayloadFileKind.Proxy, PayloadSigner.Project, PayloadPackageKind.Base, DeploymentFixture.Random());
             foreach (var runtime in ModSource.RequiredRuntimeFiles)
                 Add(runtime, runtime, PayloadFileKind.Runtime, PayloadSigner.Project, PayloadPackageKind.Base, DeploymentFixture.Random());
-            if (full)
-                foreach (var sr in ModSource.SuperResolutionFiles)
-                    Add(sr, sr, PayloadFileKind.Runtime, PayloadSigner.Project, PayloadPackageKind.Full, DeploymentFixture.Random());
+            foreach (var sr in ModSource.SuperResolutionFiles)
+                Add(sr, sr, PayloadFileKind.Runtime, PayloadSigner.Project, PayloadPackageKind.Full, DeploymentFixture.Random());
+            if (schema043)
+                foreach (var rr in ModSource.RayReconstructionFiles)
+                    Add(rr, rr, PayloadFileKind.Runtime, PayloadSigner.Project, PayloadPackageKind.Full, DeploymentFixture.Random());
 
             Manifest = new PayloadManifest
             {
                 Version = version,
-                Capabilities = new PayloadCapabilities { IniSchema = "0.4.1", RuntimeDirectory = true, SingleProxy = true },
+                Capabilities = new PayloadCapabilities
+                {
+                    IniSchema = schema043 ? "0.4.3" : "0.4.1", RuntimeDirectory = true, SingleProxy = true,
+                },
                 Files = files,
             };
         }
@@ -53,12 +59,18 @@ public class PayloadTests
     {
         var manifest = PayloadCatalog.Supported;
 
-        Assert.Equal(ModFetcher.SupportedRelease, manifest.Version);
+        Assert.Equal("0.4.3", ModFetcher.SupportedRelease);
+        Assert.Equal("0.4.3", manifest.Version);
         Assert.True(manifest.Capabilities.Schema041);
+        Assert.True(manifest.Capabilities.Schema043);
         Assert.Contains(manifest.Files, f => f.Destination == "version.dll" && f.Signer == PayloadSigner.Project);
         Assert.All(ModSource.RequiredRuntimeFiles, r => Assert.Contains(manifest.Files, f => f.Destination == r && f.Required));
         Assert.All(ModSource.SuperResolutionFiles, r => Assert.Contains(manifest.Files, f => f.Destination == r && !f.Required));
+        Assert.All(ModSource.RayReconstructionFiles, r => Assert.Contains(manifest.Files, f => f.Destination == r &&
+            f.Kind == PayloadFileKind.Runtime && f.Package == PayloadPackageKind.Full && !f.Required));
+        Assert.Contains(manifest.Files, f => f.Destination == "dlssg_sm86/rr/rr_kernels.dll" && f.Signer == PayloadSigner.Project);
         Assert.All(manifest.Files.Where(f => f.Destination.Contains("nvngx")), f => Assert.Equal(PayloadSigner.Nvidia, f.Signer));
+        Assert.Contains("CA221AE4669D95DBECD1A24055C772D66CB5A4AF", ProjectSigning.PinnedThumbprints);
     }
 
     [Theory]
@@ -133,10 +145,28 @@ public class PayloadTests
         Assert.False(PayloadVerifier.Verify(release.Staging, release.Manifest, checkSignatures: false).Accepted);
     }
 
+    [Theory]
+    [InlineData("dlssg_sm86/rr/nvngx_dlssd.dll")]
+    [InlineData("dlssg_sm86/rr/rr_kernels.dll")]
+    public void A_043_full_package_with_a_missing_rr_file_is_rejected(string missing)
+    {
+        using var release = new StagedRelease(schema043: true);
+        var full = PayloadVerifier.Verify(release.Staging, release.Manifest, checkSignatures: false);
+        Assert.True(full.Accepted, full.Message);
+        Assert.True(full.HasSuperResolution);
+
+        File.Delete(release.Path(missing));
+        var partial = PayloadVerifier.Verify(release.Staging, release.Manifest, checkSignatures: false);
+        Assert.False(partial.Accepted);
+        Assert.Equal(Loc.T("Manage.NeedFullPackage"), partial.Message);
+    }
+
     [Fact]
     public void Base_package_is_accepted_without_super_resolution()
     {
-        using var release = new StagedRelease(full: false);
+        using var release = new StagedRelease(schema043: true);
+        foreach (var file in release.Manifest.Files.Where(f => f.Package == PayloadPackageKind.Full))
+            File.Delete(release.Path(file.Source));
         var result = PayloadVerifier.Verify(release.Staging, release.Manifest, checkSignatures: false);
         Assert.True(result.Accepted, result.Message);
         Assert.False(result.HasSuperResolution);
@@ -160,6 +190,7 @@ public class PayloadTests
 
         Assert.True(result.Accepted, result.Message);
         Assert.Equal("8.8.8", result.Manifest!.Version);
+        Assert.True(result.HasSuperResolution);
     }
 
     [Fact]

@@ -157,11 +157,28 @@ public partial class MainWindow : Window
         SuperResolutionCombo.ItemsSource = new[]
         {
             Choice<string>.Localized("Off", "Detail.SrOff"),
-            Choice<string>.Fixed("M-INT8", "M-INT8"),
-            Choice<string>.Fixed("L-INT8", "L-INT8"),
-            Choice<string>.Fixed("M-FP16", "M-FP16"),
-            Choice<string>.Fixed("L-FP16", "L-FP16"),
+            Choice<string>.Localized("Auto-PERF", "Detail.SrAutoPerf"),
+            Choice<string>.Localized("Auto-INT8", "Detail.SrAutoInt8"),
+            Choice<string>.Localized("M-PERF", "Detail.SrMPerf"),
+            Choice<string>.Localized("L-PERF", "Detail.SrLPerf"),
+            Choice<string>.Localized("M-INT8", "Detail.SrMInt8"),
+            Choice<string>.Localized("L-INT8", "Detail.SrLInt8"),
+            Choice<string>.Localized("M-FP16", "Detail.SrMFp16"),
+            Choice<string>.Localized("L-FP16", "Detail.SrLFp16"),
             Choice<string>.Localized("On", "Detail.SrLegacyOn"),
+        };
+        var frameGenerationModes = new[]
+        {
+            Choice<string>.Localized("Quality", "Detail.FgModeQuality"),
+            Choice<string>.Localized("Performance", "Detail.FgModePerformance"),
+        };
+        DlssgModeCombo.ItemsSource = frameGenerationModes;
+        XeSSModeCombo.ItemsSource = frameGenerationModes.ToArray();
+        RayReconstructionCombo.ItemsSource = new[]
+        {
+            Choice<string>.Localized("Off", "Detail.RrOff"),
+            Choice<string>.Localized("Performance", "Detail.RrPerformance"),
+            Choice<string>.Localized("Mixed", "Detail.RrMixed"),
         };
 
         LogCombo.ItemsSource = new[]
@@ -596,7 +613,7 @@ public partial class MainWindow : Window
             ? Loc.T("Toolbar.ModReadyTip", Loc.Join(source.AvailableProxies))
             : source.ValidationMessage;
 
-        ApplySettingsSchema(source.IsLegacySchema, source.UsesRuntimeDirectory, source.Supports041);
+        ApplySettingsSchema(source.IsLegacySchema, source.UsesRuntimeDirectory, source.Supports041, source.Supports043);
 
         if (!source.IsValid) _log.Write(Loc.T("Fetch.IncompleteLog", source.ValidationMessage));
     }
@@ -608,7 +625,7 @@ public partial class MainWindow : Window
     /// KernelImage / HardwareBilinear), and the manager only writes keys the template defines. Leaving
     /// the other set on screen would offer controls that silently do nothing.
     /// </summary>
-    private void ApplySettingsSchema(bool legacy, bool runtimeDirectory = false, bool schema041 = false)
+    private void ApplySettingsSchema(bool legacy, bool runtimeDirectory = false, bool schema041 = false, bool schema043 = false)
     {
         ModernSettings.Visibility = legacy ? Visibility.Collapsed : Visibility.Visible;
         LegacySettings.Visibility = legacy ? Visibility.Visible : Visibility.Collapsed;
@@ -616,6 +633,9 @@ public partial class MainWindow : Window
         Runtime040Advanced.Visibility = runtimeDirectory ? Visibility.Visible : Visibility.Collapsed;
         PresetCOption.Visibility = runtimeDirectory ? Visibility.Visible : Visibility.Collapsed;
         Runtime041Note.Visibility = schema041 ? Visibility.Visible : Visibility.Collapsed;
+        Runtime043XeSSMode.Visibility = Runtime043DlssgMode.Visibility =
+            Runtime043RayReconstruction.Visibility = Runtime043Advanced.Visibility =
+                runtimeDirectory && schema043 ? Visibility.Visible : Visibility.Collapsed;
     }
 
     private void UpdateMod_Click(object sender, RoutedEventArgs e)

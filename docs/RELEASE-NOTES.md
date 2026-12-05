@@ -1,3 +1,25 @@
+## v1.15.0：适配上游 0.4.3
+
+- 下载与离线导入支持上游 0.4.3。内置逐文件清单与新的项目证书指纹，旧负载仍可按各自版本校验。
+- 完整包新增光线重建（RR），可选 Performance 性能档或 Mixed 精确档。超分新增 Auto-PERF、Auto-INT8、M-PERF 和 L-PERF。Auto 模式仅加速性能和超级性能档。
+- DLSSG 与 XeSS-FG 分别支持 Quality 和 Performance。高级设置可开启两行调试 HUD，也可设置按键在游戏内实时切换官方 FP16 与加速档。 [上游 0.4.3 发布说明](https://github.com/sdli1995/dlssg_for_sm86/releases/tag/0.4.3)
+
+### 升级说明
+
+替换 `DLSSGManager.exe` 后，点击「下载 / 更新 Mod 文件」获取 0.4.3。需要超分或光线重建时请选择完整包。下载后对各游戏重新「应用到游戏」并重启游戏。已有游戏配置、部署记录和恢复备份继续有效。
+
+### English
+
+Downloads and offline imports now support upstream 0.4.3 with an embedded per-file manifest and the new project certificate pin. Older archives still verify against their own release manifests.
+
+The full package adds Ray Reconstruction in Performance and Mixed (precision) modes. Super Resolution gains Auto-PERF, Auto-INT8, M-PERF and L-PERF. The Auto modes accelerate Performance and Ultra Performance. DLSSG and XeSS-FG each offer Quality and Performance. Advanced Settings adds the two-row debug HUD and a configurable key for switching between Official FP16 and the accelerated tier during gameplay. [Upstream 0.4.3 release notes](https://github.com/sdli1995/dlssg_for_sm86/releases/tag/0.4.3)
+
+After replacing `DLSSGManager.exe`, download 0.4.3, choose the full package for SR or RR, then apply the update to each game and restart it. Existing game settings and restore backups remain valid.
+
+[完整改动 / Full changelog](https://github.com/BUNNY-19C/DLSSG-30s-manager/compare/v1.14.0...v1.15.0)
+
+---
+
 ## v1.14.0：适配上游 0.4.2
 
 - **下载目标改为上游 0.4.2 Release 完整包**，逐文件哈希清单已内置：无论来自 GitHub 官方源还是镜像，每个文件都必须与 0.4.2 发布版完全一致才被采用。上游这次没改文件布局和 INI 结构，旧的 Mod 文件可以直接被覆盖升级，上一版仍保留在 `mod\versions\` 里可回退。

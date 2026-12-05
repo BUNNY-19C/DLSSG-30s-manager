@@ -92,7 +92,7 @@ public static class DeployPlanner
             redundantProxies.Any(n => !File.Exists(source.DllPath(n))))
             return PlanOutcome.Failure(Loc.T("Manage.StandbyMismatch"));
 
-        var iniText = IniTemplate.Render(source.IniText, game.Profile, source.Supports041);
+        var iniText = IniTemplate.Render(source.IniText, game.Profile, source.Supports041, source.Supports043);
         var ops = new List<FileOp>();
         var backups = 0;
 
@@ -193,10 +193,18 @@ public static class DeployPlanner
                 OnOff(p.HardwareBilinear), N(p.LogLevel));
 
         if (source.UsesRuntimeDirectory)
+        {
+            var schema041 = source.Supports041;
+            var preset = schema041 && p.Preset == "Auto" ? "A" : p.Preset;
+            var frames = N(p.UsesXeSS ? (schema041 ? p.XeSSMaxGeneratedFrames + 1 : 2) : p.MaxGeneratedFrames + 1);
+            if (source.Supports043)
+                return NoteSpec.Of("Detail.SettingSummary043", p.Engine, p.UsesXeSS ? p.XeSSMode : p.DlssgMode,
+                    OnOff(p.Enabled), N(p.OptimizedTier), preset, frames, p.SuperResolutionMode,
+                    p.RayReconstructionMode, N(p.LogLevel));
+
             return NoteSpec.Of("Detail.SettingSummary040", p.Engine, OnOff(p.Enabled), N(p.OptimizedTier),
-                source.Supports041 && p.Preset == "Auto" ? "A" : p.Preset,
-                N(p.UsesXeSS ? (source.Supports041 ? p.XeSSMaxGeneratedFrames + 1 : 2) : p.MaxGeneratedFrames + 1),
-                p.SuperResolutionMode, N(p.LogLevel));
+                preset, frames, p.SuperResolutionMode, N(p.LogLevel));
+        }
 
         return NoteSpec.Of("Detail.SettingSummaryModern", OnOff(p.Enabled), N(p.OptimizedTier), p.Preset,
             N(p.MaxGeneratedFrames + 1), N(p.LogLevel));

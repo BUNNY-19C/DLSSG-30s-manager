@@ -1,0 +1,28 @@
+{
+  "version": "0.4.3",
+  "runtimeModel": "310.9",
+  "capabilities": {
+    "iniSchema": "0.4.3",
+    "runtimeDirectory": true,
+    "singleProxy": true
+  },
+  "files": [
+    { "source": "version.dll", "destination": "version.dll", "kind": "proxy", "signer": "project", "package": "base", "size": 877296, "sha256": "DB33D7C17ABBE52C0F67A6EFCCB22831221535368B93D7DA174512D53C91D5B6" },
+    { "source": "dlssg_sm86.ini", "destination": "dlssg_sm86.ini", "kind": "config", "signer": "none", "package": "base", "size": 2497, "sha256": "DB5B195D65E3EBD76401EE17789729B6E038818E68D198E32E083ACA1D112830" },
+    { "source": "alternatives/winmm.dll", "destination": "altnative/winmm.dll", "kind": "proxy", "signer": "project", "package": "base", "size": 888560, "sha256": "4280A3FEEF70D8BDFBBB4CCCAABA4B9B9F281ACFD406618842B633C84ED95734" },
+    { "source": "alternatives/dinput8.dll", "destination": "altnative/dinput8.dll", "kind": "proxy", "signer": "project", "package": "base", "size": 876784, "sha256": "2665009C2C35E8DC54F90DA2C593A47D0ECFE53EC5321D8C54AE6DD4A8F9A156" },
+    { "source": "alternatives/dbghelp.dll", "destination": "altnative/dbghelp.dll", "kind": "proxy", "signer": "project", "package": "base", "size": 895216, "sha256": "3D5CDFA3AC304D11E3DD660FEC7D79EA748EE5728DE8A4BE46378A2A4B966B88" },
+    { "source": "alternatives/dxgi.dll", "destination": "altnative/dxgi.dll", "kind": "proxy", "signer": "project", "package": "base", "size": 877808, "sha256": "48E80B6D12B1C0AB9F999E5CDF3C114DFE9307375C88CB12DA89DEACAA93C75B" },
+    { "source": "alternatives/d3d12.dll", "destination": "altnative/d3d12.dll", "kind": "proxy", "signer": "project", "package": "base", "size": 877808, "sha256": "606C2A0AC30A5AE84C880B591148EFEA58D0215B23ADEEA84685B74A0B86E8C4" },
+    { "source": "dlssg_sm86/backend/sm86_backend.dll", "destination": "dlssg_sm86/backend/sm86_backend.dll", "kind": "runtime", "signer": "project", "package": "base", "size": 2777328, "sha256": "BC2CB4A266C8248CF77C02EDDB2DA6F32A04B3F52F7C5D339403DAD84A3DA10F" },
+    { "source": "dlssg_sm86/runtime/nvngx_dlssg.dll", "destination": "dlssg_sm86/runtime/nvngx_dlssg.dll", "kind": "runtime", "signer": "nvidia", "package": "base", "size": 7506544, "sha256": "CADEE1AA6DB3907BABDC3285DA2AEBC4553D92B89C38BA3EAE8ABD8BBA1BEA72" },
+    { "source": "dlssg_sm86/kernels/fg_kernels.dll", "destination": "dlssg_sm86/kernels/fg_kernels.dll", "kind": "runtime", "signer": "project", "package": "base", "size": 19995888, "sha256": "D57CBE0EDB456DA92FE61220A881B176E2D88190C1E4723F846842205DFA3BBF" },
+    { "source": "dlssg_sm86/xefg/xefg_kernels.dll", "destination": "dlssg_sm86/xefg/xefg_kernels.dll", "kind": "runtime", "signer": "project", "package": "base", "size": 24363248, "sha256": "FFE687A1D9FB68CCECC6A57FE98AB48BE317A81A01DD3D51AF085C12B77A6B6D" },
+    { "source": "dlssg_sm86/sr/nvngx_dlss.dll", "destination": "dlssg_sm86/sr/nvngx_dlss.dll", "kind": "runtime", "signer": "nvidia", "package": "full", "size": 74187376, "sha256": "858CCFF96360C3098DB9264CD6F13D04A027E09B6CE7AD5BBC297570E824B4F2" },
+    { "source": "dlssg_sm86/sr/sr_kernels.dll", "destination": "dlssg_sm86/sr/sr_kernels.dll", "kind": "runtime", "signer": "project", "package": "full", "size": 24449776, "sha256": "EFF57889E9F1A0A8A689C9D42F9D38C1AE6E978952EED04169D0C4DA23EA6816" },
+    { "source": "dlssg_sm86/rr/nvngx_dlssd.dll", "destination": "dlssg_sm86/rr/nvngx_dlssd.dll", "kind": "runtime", "signer": "nvidia", "package": "full", "size": 79669360, "sha256": "8BE37E0DA7A04852A84E45315F7D231CA59A3C3C71F6B4EA9680E883966B3CBF" },
+    { "source": "dlssg_sm86/rr/rr_kernels.dll", "destination": "dlssg_sm86/rr/rr_kernels.dll", "kind": "runtime", "signer": "project", "package": "full", "size": 7882480, "sha256": "8E4695B6C80EBD3BF647C0FE8E5ECBEF09FE660CA20E0E45A5D49B3A99088364" },
+    { "source": "README.md", "destination": "README.md", "kind": "doc", "signer": "none", "package": "base", "size": 40731, "sha256": "E47C9228C312BFCDEBCAE20ACD424EDDEB048A1861D0A35500AAB9D60BC3AAC8" },
+    { "source": "THIRD_PARTY_NOTICES.txt", "destination": "THIRD_PARTY_NOTICES.txt", "kind": "doc", "signer": "none", "package": "base", "size": 11299, "sha256": "4963071AAD4988B4B2323A35EB36AE0FBB23FABA3D50BE03CF0D85313F5206B9" }
+  ]
+}

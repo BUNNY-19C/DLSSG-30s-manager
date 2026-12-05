@@ -48,7 +48,10 @@ public sealed class ModSource
     };
     public static readonly string[] SuperResolutionFiles =
         { "dlssg_sm86/sr/nvngx_dlss.dll", "dlssg_sm86/sr/sr_kernels.dll" };
-    public static IEnumerable<string> RuntimeFiles => RequiredRuntimeFiles.Concat(SuperResolutionFiles);
+    public static readonly string[] RayReconstructionFiles =
+        { "dlssg_sm86/rr/nvngx_dlssd.dll", "dlssg_sm86/rr/rr_kernels.dll" };
+    public static IEnumerable<string> RuntimeFiles =>
+        RequiredRuntimeFiles.Concat(SuperResolutionFiles).Concat(RayReconstructionFiles);
 
     /// <summary>Folder holding the entry points other than version.dll, published and imported alike.</summary>
     public const string AltDirName = "altnative";
@@ -152,6 +155,8 @@ public sealed class ModSource
     public bool UsesRuntimeDirectory => IniText.Contains("[DLSSG]", StringComparison.OrdinalIgnoreCase);
     public bool Supports041 => Has041Schema(IniText) ||
         (System.Version.TryParse(Version.TrimStart('v'), out var version) && version >= new System.Version(0, 4, 1));
+    public bool Supports043 => Has043Schema(IniText) ||
+        (System.Version.TryParse(Version.TrimStart('v'), out var version) && version >= new System.Version(0, 4, 3));
 
     /// <summary>
     /// The shipped 0.4.1+ template documents explicit SR modes and carries a <c>UseHudless</c> value.
@@ -160,21 +165,46 @@ public sealed class ModSource
     public static bool Has041Schema(string text) =>
         text.Contains("M-INT8", StringComparison.OrdinalIgnoreCase) ||
         Regex.IsMatch(text, @"^\s*UseHudless\s*=\s*Auto\s*(?:;.*)?$", RegexOptions.IgnoreCase | RegexOptions.Multiline);
+    public static bool Has043Schema(string text) =>
+        text.Contains("[RayReconstruction]", StringComparison.OrdinalIgnoreCase) ||
+        text.Contains("Auto-PERF", StringComparison.OrdinalIgnoreCase);
+
     public bool SupportsSuperResolution => SuperResolutionFiles.All(p => File.Exists(Path.Combine(Root, p)));
+    public bool SupportsRayReconstruction => RayReconstructionFiles.All(p => File.Exists(Path.Combine(Root, p)));
     public bool RequiresSingleProxy => IsLegacySchema || UsesRuntimeDirectory;
     public IEnumerable<string> DeployableRuntimeFiles => UsesRuntimeDirectory
         ? RuntimeFiles.Where(p => File.Exists(Path.Combine(Root, p))) : Array.Empty<string>();
 
-    public string? ConfigurationError(GameProfile profile) => BuildCatalog.ConfigurationError(profile) ??
-        (!UsesRuntimeDirectory && (profile.Engine != "DLSS" || profile.SuperResolutionEnabled || profile.Preset == "C" || profile.FrameTiming)
-            ? Loc.T("Manage.Need040") :
-         Supports041 && profile.SuperResolutionMode == "On"
-            ? Loc.T("Manage.SelectSr041") :
-         !Supports041 && (profile.SuperResolutionMode is not ("Off" or "On") ||
-             profile.UsesXeSS && (profile.XeSSMaxGeneratedFrames > 1 || profile.HudlessMode == "1" || profile.FlowResolution == "CoarseAt4K"))
-            ? Loc.T("Manage.Need041") :
-         UsesRuntimeDirectory && profile.SuperResolutionEnabled && !SupportsSuperResolution
-            ? Loc.T("Manage.NeedFullPackage") : null);
+    public string? ConfigurationError(GameProfile profile)
+    {
+        var buildError = BuildCatalog.ConfigurationError(profile);
+        if (buildError is not null) return buildError;
+
+        if (!LibraryStore.IsValidToggleOfficialKey(profile.ToggleOfficialKey))
+            return Loc.T("Manage.InvalidToggleKey");
+
+        var hasToggleKey = !string.IsNullOrWhiteSpace(profile.ToggleOfficialKey);
+        var uses043 = profile.DlssgMode != "Quality" || profile.XeSSMode != "Quality" ||
+            profile.RayReconstructionEnabled || profile.DebugHud || hasToggleKey ||
+            profile.SuperResolutionMode is "Auto-PERF" or "Auto-INT8" or "M-PERF" or "L-PERF";
+        var modern = UsesRuntimeDirectory;
+        if (!modern && (profile.Engine != "DLSS" || profile.SuperResolutionEnabled ||
+            profile.Preset == "C" || profile.FrameTiming || uses043))
+            return Loc.T("Manage.Need040");
+
+        var schema041 = Supports041;
+        if (schema041 && profile.SuperResolutionMode == "On") return Loc.T("Manage.SelectSr041");
+        if (!schema041 && (profile.SuperResolutionMode is not ("Off" or "On") ||
+            profile.UsesXeSS && (profile.XeSSMaxGeneratedFrames > 1 ||
+                profile.HudlessMode == "1" || profile.FlowResolution == "CoarseAt4K")))
+            return Loc.T("Manage.Need041");
+        if (uses043 && !Supports043) return Loc.T("Manage.Need043");
+
+        if (modern && ((profile.SuperResolutionEnabled && !SupportsSuperResolution) ||
+            (profile.RayReconstructionEnabled && !SupportsRayReconstruction)))
+            return Loc.T("Manage.NeedFullPackage");
+        return null;
+    }
 
     public string IniText
     {

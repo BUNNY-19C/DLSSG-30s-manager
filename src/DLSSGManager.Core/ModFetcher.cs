@@ -21,7 +21,7 @@ namespace DLSSGManager;
 /// </summary>
 public static partial class ModFetcher
 {
-    public const string SupportedRelease = "0.4.2";
+    public const string SupportedRelease = "0.4.3";
     private const string RepoRef = SupportedRelease;
 
     /// <summary>
@@ -371,10 +371,13 @@ public static partial class ModFetcher
 
         try
         {
+            // Official and mirror downloads must match the same supported tag.
+            var manifest = PayloadCatalog.Supported;
             if (source.IsArchive)
             {
                 await FetchArchiveAsync(source, staging, r, progress, ct, byteProgress, gate).ConfigureAwait(false);
-                if (!ModSource.SuperResolutionFiles.All(p => File.Exists(Path.Combine(staging, p))))
+                if (!manifest.Files.Where(f => f.Package == PayloadPackageKind.Full)
+                    .All(f => File.Exists(Path.Combine(staging, f.Source))))
                     throw new InvalidOperationException(Loc.T("Manage.NeedFullPackage"));
             }
             else
@@ -386,10 +389,7 @@ public static partial class ModFetcher
             progress?.Report(Loc.T("Fetch.Verifying"));
             byteProgress?.Report(new FetchProgress(source.Name, 1, 1, 0, -1, 0, FetchPhase.Verifying));
 
-            // Every source serves the supported tag, so its manifest is what the bytes must match —
-            // official endpoint or mirror alike.
-            var manifest = PayloadCatalog.Supported;
-            if (!InstallStaged(staging, destination, manifest, r)) return r;
+            if (!InstallStaged(staging, destination, manifest, r).Accepted) return r;
 
             r.Message = Loc.T("Fetch.UpdatedVersion", manifest.Version, source.Name);
         }
@@ -441,7 +441,7 @@ public static partial class ModFetcher
         long total = 0;
         var done = 0;
 
-        // The repository holds no SR files; those come only with the release archive.
+        // SR and RR files come only with the release archive.
         var files = PayloadCatalog.Supported.Files.Where(f => f.Package == PayloadPackageKind.Base).ToArray();
         foreach (var file in files)
         {
@@ -520,14 +520,14 @@ public static partial class ModFetcher
             ct.ThrowIfCancellationRequested();
             progress?.Report(Loc.T("Fetch.Verifying"));
 
-            if (!InstallStaged(staging, destination, expected: null, r)) return r;
+            var verified = InstallStaged(staging, destination, expected: null, r);
+            if (!verified.Accepted) return r;
 
-            var label = ModStore.ActiveVersion(destination);
-            if (label is not null && label != SupportedRelease)
+            var label = verified.Manifest!.Version;
+            if (label != SupportedRelease)
                 r.Note(Loc.T("Fetch.ImportVersionMismatch", label, SupportedRelease));
-            var full = ModSource.SuperResolutionFiles.All(p => File.Exists(Path.Combine(staging, p)));
-            r.Message = Loc.T(full ? "Fetch.ImportedFull" : "Fetch.ImportedBase",
-                label ?? Loc.T("ModSource.UnknownVersion"), name);
+            // HasSuperResolution covers all Full entries in the matched release, including RR from 0.4.3.
+            r.Message = Loc.T(verified.HasSuperResolution ? "Fetch.ImportedFull" : "Fetch.ImportedBase", label, name);
         }
         catch (OperationCanceledException)
         {
@@ -556,14 +556,14 @@ public static partial class ModFetcher
     /// folder under the mod root (<see cref="ModStore"/>). With <paramref name="expected"/> null the
     /// release is identified from the payload itself.
     /// </summary>
-    private static bool InstallStaged(string staging, string destination, PayloadManifest? expected, OpResult r)
+    private static PayloadVerification InstallStaged(string staging, string destination, PayloadManifest? expected, OpResult r)
     {
         var verified = PayloadVerifier.Verify(staging, expected);
         r.Note(verified.Message);
         if (!verified.Accepted)
         {
             r.Fail(verified.Message);
-            return false;
+            return verified;
         }
 
         var manifest = verified.Manifest!;
@@ -573,7 +573,7 @@ public static partial class ModFetcher
         if (!verified.HasSuperResolution) r.Note(Loc.T("Manage.NeedFullPackage"));
 
         r.Note(Loc.T("Fetch.Updated", copied, active));
-        return true;
+        return verified;
     }
 
     private static string NewStagingFolder() =>

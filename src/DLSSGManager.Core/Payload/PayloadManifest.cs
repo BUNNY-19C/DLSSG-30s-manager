@@ -32,7 +32,7 @@ public enum PayloadPackageKind
 {
     /// <summary>Frame generation and XeSS; present in every download.</summary>
     Base,
-    /// <summary>Super-resolution kernels, only in the release archive.</summary>
+    /// <summary>Super resolution and ray reconstruction, only in the release archive.</summary>
     Full,
 }
 
@@ -61,7 +61,7 @@ public sealed record PayloadFile
 /// <summary>What a release's INI and layout support; replaces sniffing the template text where known.</summary>
 public sealed record PayloadCapabilities
 {
-    /// <summary>The INI schema generation: "0.2", "0.3", "0.4.0" or "0.4.1".</summary>
+    /// <summary>The INI schema generation: "0.2", "0.3", "0.4.0", "0.4.1", "0.4.2" or "0.4.3".</summary>
     public string IniSchema { get; init; } = "";
 
     /// <summary>The release deploys the <c>dlssg_sm86/</c> runtime directory beside the proxy.</summary>
@@ -78,6 +78,9 @@ public sealed record PayloadCapabilities
     /// </summary>
     [JsonIgnore] public bool Schema041 =>
         Version.TryParse(IniSchema, out var version) && version >= new Version(0, 4, 1);
+
+    [JsonIgnore] public bool Schema043 =>
+        Version.TryParse(IniSchema, out var version) && version >= new Version(0, 4, 3);
 }
 
 /// <summary>

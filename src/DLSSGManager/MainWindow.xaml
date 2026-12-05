@@ -828,6 +828,15 @@
                                             </Grid>
                                             <TextBlock Text="{loc:Tr Detail.XeSSNote}" TextWrapping="Wrap" Foreground="{DynamicResource TextMuted}" Margin="120,0,0,8"
                                                        Visibility="{Binding Profile.UsesXeSS, Converter={StaticResource BoolToVis}}" />
+                                            <StackPanel x:Name="Runtime043XeSSMode" Visibility="Collapsed">
+                                                <Grid Margin="0,0,0,8" Visibility="{Binding Profile.UsesXeSS, Converter={StaticResource BoolToVis}}">
+                                                    <Grid.ColumnDefinitions><ColumnDefinition Width="120" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+                                                    <TextBlock Text="{loc:Tr Detail.XeSSMode}" Style="{StaticResource FieldLabel}" />
+                                                    <ComboBox x:Name="XeSSModeCombo" Grid.Column="1" SelectedValuePath="Value"
+                                                              ItemTemplate="{StaticResource ChoiceLabelTemplate}" IsTextSearchEnabled="False"
+                                                              SelectedValue="{Binding Profile.XeSSMode, Mode=TwoWay}" />
+                                                </Grid>
+                                            </StackPanel>
                                             <Grid Margin="0,0,0,8" Visibility="{Binding Profile.UsesXeSS, Converter={StaticResource BoolToVis}}">
                                                 <Grid.ColumnDefinitions><ColumnDefinition Width="120" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
                                                 <TextBlock Text="{loc:Tr Detail.MaxFrames}" Style="{StaticResource FieldLabel}" />
@@ -857,7 +866,26 @@
                                                           SelectedValue="{Binding Profile.SuperResolutionMode, Mode=TwoWay}" />
                                             </Grid>
                                             <TextBlock Text="{loc:Tr Detail.SuperResolutionNote}" TextWrapping="Wrap" Foreground="{DynamicResource TextMuted}" Margin="0,0,0,8" />
+                                            <StackPanel x:Name="Runtime043RayReconstruction" Visibility="Collapsed">
+                                                <Grid Margin="0,0,0,8">
+                                                    <Grid.ColumnDefinitions><ColumnDefinition Width="120" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+                                                    <TextBlock Text="{loc:Tr Detail.RayReconstruction}" Style="{StaticResource FieldLabel}" />
+                                                    <ComboBox x:Name="RayReconstructionCombo" Grid.Column="1" SelectedValuePath="Value"
+                                                              ItemTemplate="{StaticResource ChoiceLabelTemplate}" IsTextSearchEnabled="False"
+                                                              SelectedValue="{Binding Profile.RayReconstructionMode, Mode=TwoWay}" />
+                                                </Grid>
+                                                <TextBlock Text="{loc:Tr Detail.RayReconstructionNote}" TextWrapping="Wrap"
+                                                           Foreground="{DynamicResource TextMuted}" Margin="0,0,0,8" />
+                                            </StackPanel>
                                         </StackPanel>
+                                        <Grid x:Name="Runtime043DlssgMode" Margin="0,0,0,8" Visibility="Collapsed">
+                                            <Grid.ColumnDefinitions><ColumnDefinition Width="120" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+                                            <TextBlock Text="{loc:Tr Detail.DlssgMode}" Style="{StaticResource FieldLabel}" />
+                                            <ComboBox x:Name="DlssgModeCombo" Grid.Column="1" SelectedValuePath="Value"
+                                                      IsEnabled="{Binding Profile.UsesDlss}"
+                                                      ItemTemplate="{StaticResource ChoiceLabelTemplate}" IsTextSearchEnabled="False"
+                                                      SelectedValue="{Binding Profile.DlssgMode, Mode=TwoWay}" />
+                                        </Grid>
                                         <!-- 0.3.3: Optimized is a 0-3 consistency tier, not a boolean. The
                                              items are built in code (BuildLocalizedCombos) because their
                                              labels are translated and must follow the interface language. -->
@@ -962,6 +990,19 @@
                                             <CheckBox IsChecked="{Binding Profile.FrameTiming, Mode=TwoWay}">
                                                 <TextBlock Text="{loc:Tr Detail.FrameTiming}" TextWrapping="Wrap" />
                                             </CheckBox>
+                                        </StackPanel>
+                                        <StackPanel x:Name="Runtime043Advanced" Visibility="Collapsed" Margin="0,0,0,8">
+                                            <CheckBox IsChecked="{Binding Profile.DebugHud, Mode=TwoWay}" Margin="0,0,0,8">
+                                                <TextBlock Text="{loc:Tr Detail.DebugHud}" TextWrapping="Wrap" />
+                                            </CheckBox>
+                                            <Grid>
+                                                <Grid.ColumnDefinitions><ColumnDefinition Width="120" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+                                                <TextBlock Text="{loc:Tr Detail.ToggleOfficialKey}" Style="{StaticResource FieldLabel}" />
+                                                <TextBox Grid.Column="1" AutomationProperties.Name="{loc:Tr Detail.ToggleOfficialKey}"
+                                                         Text="{Binding Profile.ToggleOfficialKey, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                                            </Grid>
+                                            <TextBlock Text="{loc:Tr Detail.ToggleOfficialKeyNote}" TextWrapping="Wrap"
+                                                       Foreground="{DynamicResource TextMuted}" FontSize="12" Margin="120,4,0,0" />
                                         </StackPanel>
                                         <!-- Level 键在 0.2.x 与 0.3.x 模板里都存在，所以不做 schema 门控。 -->
                                         <Grid>

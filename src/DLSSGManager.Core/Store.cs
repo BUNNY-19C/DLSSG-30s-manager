@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.IO;
 using System.Runtime.CompilerServices;
 using System.Text;
@@ -340,9 +341,18 @@ public static class LibraryStore
         };
         g.Profile.SuperResolutionMode = g.Profile.SuperResolutionMode?.Trim().ToUpperInvariant() switch
         {
+            "AUTO-PERF" => "Auto-PERF", "AUTO-INT8" => "Auto-INT8", "M-PERF" => "M-PERF", "L-PERF" => "L-PERF",
             "M-INT8" => "M-INT8", "L-INT8" => "L-INT8", "M-FP16" => "M-FP16", "L-FP16" => "L-FP16",
             "ON" => "On", _ => "Off",
         };
+        g.Profile.DlssgMode = NormalizeFrameGenerationMode(g.Profile.DlssgMode);
+        g.Profile.XeSSMode = NormalizeFrameGenerationMode(g.Profile.XeSSMode);
+        g.Profile.RayReconstructionMode = g.Profile.RayReconstructionMode?.Trim().ToLowerInvariant() switch
+        {
+            "performance" => "Performance", "mixed" => "Mixed", _ => "Off",
+        };
+        var toggleKey = g.Profile.ToggleOfficialKey;
+        g.Profile.ToggleOfficialKey = toggleKey is null || toggleKey.Any(char.IsControl) ? "" : toggleKey.Trim();
         g.Profile.XeSSMaxGeneratedFrames = Math.Clamp(g.Profile.XeSSMaxGeneratedFrames, 1, 3);
 
         // Libraries written before 0.3.3 stored Optimized as a boolean; migrate once so the tier
@@ -361,6 +371,28 @@ public static class LibraryStore
             g.Deployment.Backups ??= new List<BackupItem>();
             g.Deployment.Files ??= new List<DeployedFile>();
         }
+    }
+
+    private static string NormalizeFrameGenerationMode(string? value) =>
+        string.Equals(value?.Trim(), "Performance", StringComparison.OrdinalIgnoreCase) ? "Performance" : "Quality";
+
+    public static bool IsValidToggleOfficialKey(string? value)
+    {
+        if (value is null) return true;
+        if (value.Any(char.IsControl)) return false;
+
+        var trimmed = value.Trim();
+        if (trimmed.Length == 0) return true;
+        if (trimmed.Length == 1 && char.IsAsciiLetterOrDigit(trimmed[0])) return true;
+        if (Regex.IsMatch(trimmed, @"\A(?:F(?:[1-9]|1[0-9]|2[0-4])|Insert|Delete|Home|End|PageUp|PageDown|Pause|ScrollLock)\z",
+            RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)) return true;
+
+        if (trimmed.StartsWith("0x", StringComparison.OrdinalIgnoreCase))
+            return int.TryParse(trimmed.AsSpan(2), NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture,
+                out var hexCode) && hexCode is >= 0x01 and <= 0xFE;
+
+        return int.TryParse(trimmed, NumberStyles.None, CultureInfo.InvariantCulture, out var decimalCode)
+            && decimalCode is >= 1 and <= 254;
     }
 
     /// <summary>Auto (let the game or driver profile decide), A (force UI recomposition off) or B (on).</summary>
@@ -391,7 +423,7 @@ public static class LibraryStore
 
 /// <summary>
 /// The shipped dlssg_sm86.ini is mostly comments; it is used verbatim as a template and only the keys it
-/// actually contains are rewritten.
+/// actually contains are rewritten, with an exception for optional logging and debug settings.
 ///
 /// That last part is deliberate: upstream changed the schema between releases (0.3.0 has Enabled,
 /// Optimized and Preset; the 0.2.x line had Router, KernelImage and HardwareBilinear). Writing keys a
@@ -422,7 +454,7 @@ public static class IniTemplate
         ["HardwareBilinear"] = p.HardwareBilinear ? "1" : "0",
     };
 
-    public static string Render(string templateText, GameProfile p, bool? supports041 = null)
+    public static string Render(string templateText, GameProfile p, bool? supports041 = null, bool? supports043 = null)
     {
         var text = string.IsNullOrWhiteSpace(templateText) ? FallbackTemplate(p) : templateText;
         var lines = text.Replace("\r\n", "\n").Split('\n').ToList();
@@ -431,6 +463,9 @@ public static class IniTemplate
         var section = "";
         var modern = text.Contains("[DLSSG]", StringComparison.OrdinalIgnoreCase);
         var schema041 = supports041 ?? ModSource.Has041Schema(text);
+        var schema043 = supports043 ?? ModSource.Has043Schema(text);
+        if (!LibraryStore.IsValidToggleOfficialKey(p.ToggleOfficialKey))
+            throw new InvalidOperationException(Loc.T("Manage.InvalidToggleKey"));
         if (schema041 && p.SuperResolutionMode == "On")
             throw new InvalidOperationException(Loc.T("Manage.SelectSr041"));
         values["Preset"] = schema041 && p.Preset == "Auto" ? "A" : p.Preset;
@@ -445,8 +480,15 @@ public static class IniTemplate
             var key = m.Groups[1].Value;
             if (modern && key.Equals("Mode", StringComparison.OrdinalIgnoreCase))
             {
-                if (section.Equals("SuperResolution", StringComparison.OrdinalIgnoreCase))
-                    lines[i] = "Mode=" + p.SuperResolutionMode;
+                var mode = section.ToLowerInvariant() switch
+                {
+                    "dlssg" => p.DlssgMode,
+                    "xessfg" => p.XeSSMode,
+                    "superresolution" => p.SuperResolutionMode,
+                    "rayreconstruction" => p.RayReconstructionMode,
+                    _ => null,
+                };
+                if (mode is not null) lines[i] = "Mode=" + mode;
                 continue;
             }
             if (modern)
@@ -479,6 +521,7 @@ public static class IniTemplate
             }
         }
 
+        if (modern && schema043) WriteDebugSettings(lines, p);
         var body = string.Join("\r\n", lines);
 
         if (!modern && p.Diagnostics && !body.Contains("[Diagnostics]", StringComparison.OrdinalIgnoreCase))
@@ -489,6 +532,60 @@ public static class IniTemplate
         }
 
         return body.TrimEnd() + "\r\n";
+    }
+
+    private static void WriteDebugSettings(List<string> lines, GameProfile profile)
+    {
+        var key = profile.ToggleOfficialKey?.Trim() ?? "";
+        var debugHud = "DebugHud=" + (profile.DebugHud ? "1" : "0");
+        var toggleKey = "ToggleOfficialKey=" + key;
+        var heading = -1;
+        var inDebug = false;
+        var hasDebugHud = false;
+        var hasToggleKey = false;
+        for (var i = 0; i < lines.Count; i++)
+        {
+            var section = Regex.Match(lines[i], @"^\s*\[([^\]]+)\]");
+            if (section.Success)
+            {
+                inDebug = section.Groups[1].Value.Equals("Debug", StringComparison.OrdinalIgnoreCase);
+                if (inDebug && heading < 0) heading = i;
+                continue;
+            }
+            if (!inDebug) continue;
+
+            var line = lines[i].TrimStart();
+            if (Regex.IsMatch(line, @"^DebugHud\s*=", RegexOptions.IgnoreCase))
+            {
+                lines[i] = debugHud;
+                hasDebugHud = true;
+            }
+            else if (Regex.IsMatch(line, @"^ToggleOfficialKey\s*=", RegexOptions.IgnoreCase))
+            {
+                if (key.Length == 0)
+                {
+                    lines.RemoveAt(i);
+                    i--;
+                    continue;
+                }
+                lines[i] = toggleKey;
+                hasToggleKey = true;
+            }
+        }
+
+        var missing = new List<string>();
+        if (profile.DebugHud && !hasDebugHud) missing.Add(debugHud);
+        if (key.Length > 0 && !hasToggleKey) missing.Add(toggleKey);
+        if (missing.Count == 0) return;
+        if (heading >= 0)
+        {
+            lines.InsertRange(heading + 1, missing);
+            return;
+        }
+
+        if (!string.IsNullOrWhiteSpace(lines[^1])) lines.Add("");
+        lines.Add("[Debug]");
+        lines.AddRange(missing);
     }
 
     /// <summary>
@@ -505,16 +602,21 @@ public static class IniTemplate
         $"MaxGeneratedFrames={Math.Clamp(p.MaxGeneratedFrames, 1, 5)}",
         "[DLSSG]",
         "Optimized=1",
+        "Mode=Quality",
         "Preset=A",
         "[XeSSFG]",
+        "Mode=Quality",
         "FlowResolution=Middle",
         "UseHudless=Auto",
         "[Runtime]",
         "Mode=Bundled",
         "[SuperResolution]",
         "Mode=Off",
+        "[RayReconstruction]",
+        "Mode=Off",
         "",
         "[Logging]",
         $"Level={Math.Clamp(p.LogLevel, 0, 3)}",
+        @"Directory=dlssg_sm86\logs",
     });
 }

@@ -3,7 +3,7 @@ using System.Security.Cryptography;
 namespace DLSSGManager.Tests;
 
 /// <summary>
-/// A fake 0.4.1 payload and a fake game folder in a temporary directory.
+/// A fake payload and a fake game folder in a temporary directory.
 ///
 /// The payload DLLs are random bytes: they carry no signature, so every ownership decision in these
 /// tests rests on the hashes the deployment records — exactly the path an unsigned or user-supplied
@@ -40,15 +40,42 @@ internal sealed class DeploymentFixture : IDisposable
         Level=1
         """;
 
-    public DeploymentFixture(bool superResolution = false)
+    public const string Ini043 = """
+        [General]
+        Enabled=1
+        [FrameGeneration]
+        Engine=DLSS
+        MaxGeneratedFrames=3
+        [DLSSG]
+        Optimized=1
+        Mode=Quality
+        Preset=A
+        [XeSSFG]
+        Mode=Quality
+        FlowResolution=Middle
+        UseHudless=Auto
+        [SuperResolution]
+        ; Off | Auto-PERF | Auto-INT8 | M-PERF | L-PERF | M-INT8 | L-INT8 | M-FP16 | L-FP16
+        Mode=Off
+        [RayReconstruction]
+        ; Off | Performance | Mixed
+        Mode=Off
+        [Runtime]
+        Mode=Bundled
+        [Logging]
+        Level=1
+        Directory=dlssg_sm86\logs
+        """;
+
+    public DeploymentFixture(bool superResolution = false, string ini = Ini041, bool rayReconstruction = false)
     {
         PayloadRoot = _temp.File("mod");
         GameDir = _temp.File(Path.Combine("a", "b", "c", "Game"));
         Directory.CreateDirectory(GameDir);
 
-        WritePayload("dlssg_sm86.ini", System.Text.Encoding.UTF8.GetBytes(Ini041));
+        WritePayload(ModSource.IniName, System.Text.Encoding.UTF8.GetBytes(ini));
         // Not a real release label: the payload is random bytes, so no manifest may claim it.
-        WritePayload(ModFetcher.VersionMarkerName, "0.4.1-test"u8.ToArray());
+        WritePayload(ModFetcher.VersionMarkerName, "test"u8.ToArray());
         WritePayload("version.dll", Random());
         foreach (var name in new[] { "winmm.dll", "dbghelp.dll", "dinput8.dll", "dxgi.dll", "d3d12.dll" })
             WritePayload(Path.Combine(ModSource.AltDirName, name), Random());
@@ -56,6 +83,9 @@ internal sealed class DeploymentFixture : IDisposable
             WritePayload(name, Random());
         if (superResolution)
             foreach (var name in ModSource.SuperResolutionFiles)
+                WritePayload(name, Random());
+        if (rayReconstruction)
+            foreach (var name in ModSource.RayReconstructionFiles)
                 WritePayload(name, Random());
 
         Game = new GameEntry { Name = "Test Game", RenderDir = GameDir };

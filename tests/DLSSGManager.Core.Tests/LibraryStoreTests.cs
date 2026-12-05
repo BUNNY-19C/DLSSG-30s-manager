@@ -147,4 +147,35 @@ public class LibraryStoreTests
         Assert.Equal("B", profile.Preset);
         Assert.Equal(5, profile.MaxGeneratedFrames);
     }
+
+    [Theory]
+    [InlineData("auto-perf", "Auto-PERF", " F9 ", "F9")]
+    [InlineData("auto-int8", "Auto-INT8", "  ", "")]
+    [InlineData("m-perf", "M-PERF", "F9\nMode=Off", "")]
+    [InlineData("l-perf", "L-PERF", "F9\0", "")]
+    public void Library_normalizes_043_values(string sr, string expectedSr, string key, string expectedKey)
+    {
+        using var dir = new TempDir();
+        var file = dir.File("library.json");
+        var data = LibraryWithDeployment("Alpha");
+        var original = Assert.Single(data.Games).Profile;
+        original.SuperResolutionMode = sr;
+        original.DlssgMode = " performance ";
+        original.XeSSMode = "PERFORMANCE";
+        original.RayReconstructionMode = "mixed";
+        original.DebugHud = true;
+        original.ToggleOfficialKey = key;
+
+        Assert.True(LibraryStore.Save(data, file).Ok);
+        var loaded = Assert.Single(LibraryStore.Load(file).Games).Profile;
+        var profile = new GameProfile();
+        profile.CopyFrom(loaded.Clone());
+
+        Assert.Equal(expectedSr, profile.SuperResolutionMode);
+        Assert.Equal("Performance", profile.DlssgMode);
+        Assert.Equal("Performance", profile.XeSSMode);
+        Assert.Equal("Mixed", profile.RayReconstructionMode);
+        Assert.True(profile.DebugHud);
+        Assert.Equal(expectedKey, profile.ToggleOfficialKey);
+    }
 }

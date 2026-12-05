@@ -56,6 +56,11 @@ public sealed class GameProfile : Observable
     private string _flowResolution = "Middle";
     private string _hudlessMode = "Auto";
     private string _superResolutionMode = "Off";
+    private string _dlssgMode = "Quality";
+    private string _xeSSMode = "Quality";
+    private string _rayReconstructionMode = "Off";
+    private bool _debugHud;
+    private string _toggleOfficialKey = "";
     private int _xeSSMaxGeneratedFrames = 1;
     private bool _frameTiming;
     public string Engine
@@ -66,6 +71,11 @@ public sealed class GameProfile : Observable
     public string FlowResolution { get => _flowResolution; set => Set(ref _flowResolution, value); }
     public string HudlessMode { get => _hudlessMode; set => Set(ref _hudlessMode, value); }
     public string SuperResolutionMode { get => _superResolutionMode; set => Set(ref _superResolutionMode, value); }
+    public string DlssgMode { get => _dlssgMode; set => Set(ref _dlssgMode, value); }
+    public string XeSSMode { get => _xeSSMode; set => Set(ref _xeSSMode, value); }
+    public string RayReconstructionMode { get => _rayReconstructionMode; set => Set(ref _rayReconstructionMode, value); }
+    public bool DebugHud { get => _debugHud; set => Set(ref _debugHud, value); }
+    public string ToggleOfficialKey { get => _toggleOfficialKey; set => Set(ref _toggleOfficialKey, value); }
     public int XeSSMaxGeneratedFrames { get => _xeSSMaxGeneratedFrames; set => Set(ref _xeSSMaxGeneratedFrames, value); }
 
     // Read older libraries and applied snapshots without writing the retired boolean fields back.
@@ -85,6 +95,7 @@ public sealed class GameProfile : Observable
     }
 
     [JsonIgnore] public bool SuperResolutionEnabled => SuperResolutionMode != "Off";
+    [JsonIgnore] public bool RayReconstructionEnabled => RayReconstructionMode != "Off";
     public bool FrameTiming { get => _frameTiming; set => Set(ref _frameTiming, value); }
     [JsonIgnore] public bool UsesDlss => Engine != "XeSS";
     [JsonIgnore] public bool UsesXeSS => Engine == "XeSS";
@@ -144,6 +155,11 @@ public sealed class GameProfile : Observable
         FlowResolution = FlowResolution,
         HudlessMode = HudlessMode,
         SuperResolutionMode = SuperResolutionMode,
+        DlssgMode = DlssgMode,
+        XeSSMode = XeSSMode,
+        RayReconstructionMode = RayReconstructionMode,
+        DebugHud = DebugHud,
+        ToggleOfficialKey = ToggleOfficialKey,
         XeSSMaxGeneratedFrames = XeSSMaxGeneratedFrames,
         FrameTiming = FrameTiming,
     };
@@ -164,6 +180,11 @@ public sealed class GameProfile : Observable
         FlowResolution = other.FlowResolution;
         HudlessMode = other.HudlessMode;
         SuperResolutionMode = other.SuperResolutionMode;
+        DlssgMode = other.DlssgMode;
+        XeSSMode = other.XeSSMode;
+        RayReconstructionMode = other.RayReconstructionMode;
+        DebugHud = other.DebugHud;
+        ToggleOfficialKey = other.ToggleOfficialKey;
         XeSSMaxGeneratedFrames = other.XeSSMaxGeneratedFrames;
         FrameTiming = other.FrameTiming;
     }

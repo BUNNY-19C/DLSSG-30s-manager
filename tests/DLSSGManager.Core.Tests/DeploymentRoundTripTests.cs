@@ -210,6 +210,82 @@ public class DeploymentRoundTripTests
     }
 
     [Fact]
+    public void Ray_reconstruction_files_are_recorded_and_restored()
+    {
+        using var f = new DeploymentFixture(superResolution: true, ini: DeploymentFixture.Ini043, rayReconstruction: true);
+        f.Game.Profile.RayReconstructionMode = "Mixed";
+        f.Game.Profile.Engine = "XeSS";
+        f.Game.Profile.XeSSMode = "Performance";
+        f.WriteGameFile("Game.exe", DeploymentFixture.Random());
+        var before = f.Snapshot();
+
+        var deployed = Deploy(f);
+
+        AssertOk(deployed);
+        Assert.Contains(deployed.Lines, line => line.Contains("XeSS Performance") && line.Contains("Mixed"));
+        var snapshot = f.Snapshot();
+        Assert.All(ModSource.RayReconstructionFiles, rr =>
+        {
+            var recorded = Assert.Single(f.Game.Deployment!.Files, file => file.FileName == rr);
+            Assert.Equal(snapshot[rr], recorded.Sha256);
+        });
+        Assert.Equal(GameStatus.Deployed, DeploymentService.Evaluate(f.Game).Status);
+
+        AssertOk(DeploymentService.Restore(f.Game, removeLogs: false));
+
+        Assert.Equal(before, f.Snapshot());
+        Assert.False(Directory.Exists(f.GamePath("dlssg_sm86/rr")));
+        Assert.Null(f.Game.Deployment);
+    }
+
+    [Theory]
+    [InlineData(DeploymentFixture.Ini041)]
+    [InlineData(IniTemplateTests.Template042)]
+    public void Older_payloads_reject_043_settings(string ini)
+    {
+        using var f = new DeploymentFixture(superResolution: true, ini: ini);
+        var source = f.Source;
+        Assert.True(source.Supports041);
+        Assert.False(source.Supports043);
+
+        GameProfile[] profiles =
+        {
+            new() { DlssgMode = "Performance" },
+            new() { XeSSMode = "Performance" },
+            new() { SuperResolutionMode = "Auto-INT8" },
+            new() { RayReconstructionMode = "Mixed" },
+            new() { DebugHud = true },
+            new() { ToggleOfficialKey = "F9" },
+        };
+        Assert.All(profiles, p => Assert.Equal(Loc.T("Manage.Need043"), source.ConfigurationError(p)));
+    }
+
+    [Fact]
+    public void Ray_reconstruction_requires_its_own_runtime_files()
+    {
+        using var f = new DeploymentFixture(superResolution: true, ini: DeploymentFixture.Ini043);
+        f.Game.Profile.RayReconstructionMode = "Performance";
+        var source = f.Source;
+
+        Assert.True(source.Supports043);
+        Assert.True(source.SupportsSuperResolution);
+        Assert.False(source.SupportsRayReconstruction);
+        Assert.Equal(Loc.T("Manage.NeedFullPackage"), source.ConfigurationError(f.Game.Profile));
+    }
+
+    [Fact]
+    public void Configuration_check_rejects_invalid_official_toggle_keys()
+    {
+        using var f = new DeploymentFixture(ini: DeploymentFixture.Ini043);
+        var source = f.Source;
+        var profile = new GameProfile { ToggleOfficialKey = "F9\nMode=Off" };
+
+        Assert.Equal(Loc.T("Manage.InvalidToggleKey"), source.ConfigurationError(profile));
+        profile.ToggleOfficialKey = "0x78";
+        Assert.Null(source.ConfigurationError(profile));
+    }
+
+    [Fact]
     public void Status_check_reports_deployed_then_modified()
     {
         using var f = new DeploymentFixture();
