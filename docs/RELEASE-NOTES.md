@@ -1,3 +1,12 @@
+## v1.15.1：适配上游 0.4.3-bugfix2
+
+- 下载与离线导入支持 [0.4.3-bugfix2](https://github.com/sdli1995/dlssg_for_sm86/releases/tag/0.4.3-bugfix2)。配置不变，原版 0.4.3 仍可导入。更新本地负载后请重新应用到游戏并重启。
+- 仓库标签中的 DLL 仍是旧版。基础包和完整包均下载约 139 MiB 的 Release ZIP，基础包仅安装插帧和 XeSS。指定 `raw`、`ghproxy`、`jsdelivr` 或 `ghfast` 的脚本请改用 `--source release` 或 `--source auto`。
+
+Downloads and offline imports support 0.4.3-bugfix2 without changing settings. Both packages download the same 139 MiB archive because the repository tag still serves older DLLs. The base package installs only frame generation and XeSS. Switch per-file sources to `--source release` or `--source auto`, reapply to each game and restart.
+
+---
+
 ## v1.15.0：适配上游 0.4.3
 
 - 下载与离线导入支持上游 0.4.3。内置逐文件清单与新的项目证书指纹，旧负载仍可按各自版本校验。

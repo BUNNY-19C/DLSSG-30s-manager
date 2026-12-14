@@ -165,10 +165,16 @@ public static class PayloadCatalog
     public static PayloadManifest? Find(string? version) =>
         string.IsNullOrWhiteSpace(version) ? null : All.FirstOrDefault(m => m.Version == version.Trim().TrimStart('v'));
 
-    /// <summary>The release whose INI template has exactly these bytes, if any.</summary>
-    public static PayloadManifest? FindByIniHash(string? sha256) =>
-        string.IsNullOrEmpty(sha256) ? null
-            : All.FirstOrDefault(m => string.Equals(m.Ini?.Sha256, sha256, StringComparison.OrdinalIgnoreCase));
+    /// <summary>Hotfixes may share a template; only read the proxy when needed to distinguish them.</summary>
+    internal static PayloadManifest? Identify(string iniHash, string proxyPath)
+    {
+        var candidates = All.Where(m => string.Equals(m.Ini?.Sha256, iniHash, StringComparison.OrdinalIgnoreCase)).ToArray();
+        if (candidates.Length <= 1) return candidates.FirstOrDefault();
+        if (!File.Exists(proxyPath)) return null;
+        var hash = DeploymentService.Sha256(proxyPath);
+        return candidates.FirstOrDefault(m => m.Files.Any(f => f.Source == "version.dll" &&
+            string.Equals(f.Sha256, hash, StringComparison.OrdinalIgnoreCase)));
+    }
 
     /// <summary>
     /// True when the bytes are a file this project builds (not NVIDIA's runtime, which games also ship,

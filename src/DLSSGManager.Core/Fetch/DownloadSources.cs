@@ -3,13 +3,13 @@ namespace DLSSGManager;
 /// <summary>Which payload a download should produce.</summary>
 public enum PayloadPackage
 {
-    /// <summary>The full package first, the frame-generation files as the fallback (first run, command line).</summary>
+    /// <summary>Default to the full release archive.</summary>
     Any,
 
     /// <summary>The release archive, including the INT8 super-resolution kernels.</summary>
     Full,
 
-    /// <summary>Frame generation and XeSS only, fetched file by file from the repository.</summary>
+    /// <summary>Install only frame generation and XeSS from the release archive.</summary>
     Base,
 }
 
@@ -21,18 +21,13 @@ public enum PayloadPackage
 /// <paramref name="Official"/> marks GitHub-operated endpoints. It only affects ordering and wording:
 /// content from every source must match the release manifest.
 /// </summary>
-internal sealed record DownloadSource(string Id, string NameKey, bool Official, string UrlTemplate, bool IsArchive)
+internal sealed record DownloadSource(string Id, string NameKey, bool Official, string UrlTemplate)
 {
     public string Name => Loc.T(NameKey);
 
-    /// <summary>Archives are the release attachment; per-file sources read the repository, which has no SR files.</summary>
-    public PayloadPackage Package => IsArchive ? PayloadPackage.Full : PayloadPackage.Base;
-
-    /// <summary>Builds a concrete address from the template.</summary>
-    public Uri UrlFor(string repo, string reference, string? path) => new(UrlTemplate
+    public Uri UrlFor(string repo, string reference) => new(UrlTemplate
         .Replace("{repo}", repo, StringComparison.Ordinal)
-        .Replace("{ref}", reference, StringComparison.Ordinal)
-        .Replace("{path}", path ?? "", StringComparison.Ordinal));
+        .Replace("{ref}", reference, StringComparison.Ordinal));
 }
 
 /// <summary>The endpoints a release can be fetched from, and how a request picks among them.</summary>
@@ -51,36 +46,15 @@ internal static class DownloadSources
 
     public static readonly DownloadSource[] All =
     {
-        // Only the Release attachment includes the optional INT8 super-resolution payload.
+        // The bugfix tags still contain old binaries in the repository tree.
         new("release", "Fetch.SourceRelease", true,
-            "https://github.com/{repo}/releases/download/{ref}/dlssg-release-{ref}-x64.zip", true),
+            "https://github.com/{repo}/releases/download/{ref}/dlssg-release-{ref}-x64.zip"),
         new("release-proxy", "Fetch.SourceReleaseProxy", false,
-            "https://ghfast.top/https://github.com/{repo}/releases/download/{ref}/dlssg-release-{ref}-x64.zip", true),
+            "https://ghfast.top/https://github.com/{repo}/releases/download/{ref}/dlssg-release-{ref}-x64.zip"),
         // SourceForge's automatic mirror of the repository's releases (project "dlssg-for-sm86.mirror").
         new("sourceforge", "Fetch.SourceSourceForge", false,
-            "https://downloads.sourceforge.net/project/dlssg-for-sm86.mirror/{ref}/dlssg-release-{ref}-x64.zip", true),
-
-        // Per-file sources read the repository at the supported tag; they have no SR files. Every source
-        // uses the same tag, so mirrors cannot mix a newer INI with older DLLs.
-        new("raw", "Fetch.SourceRaw", true,
-            "https://raw.githubusercontent.com/{repo}/{ref}/{path}", false),
-        // Chinese acceleration proxy; measured fastest of the mirrors here.
-        new("ghproxy", "Fetch.SourceGhProxy", false,
-            "https://gh-proxy.com/https://raw.githubusercontent.com/{repo}/{ref}/{path}", false),
-        // Public CDN, usually reachable where GitHub is not.
-        new("jsdelivr", "Fetch.SourceJsDelivr", false,
-            "https://cdn.jsdelivr.net/gh/{repo}@{ref}/{path}", false),
-        // Another Chinese proxy; raw files only (403 for archives), so it is kept last.
-        new("ghfast", "Fetch.SourceGhFast", false,
-            "https://ghfast.top/https://raw.githubusercontent.com/{repo}/{ref}/{path}", false),
+            "https://downloads.sourceforge.net/project/dlssg-for-sm86.mirror/{ref}/dlssg-release-{ref}-x64.zip"),
     };
-
-    /// <summary>An official per-file endpoint, used for probes that fetch a single small file.</summary>
-    public static DownloadSource OfficialFile => All.First(s => !s.IsArchive && s.Official);
-
-    /// <summary>The sources able to deliver <paramref name="package"/>, in their usual order.</summary>
-    public static IReadOnlyList<DownloadSource> For(PayloadPackage package) =>
-        package == PayloadPackage.Any ? All : All.Where(s => s.Package == package).ToArray();
 
     public static bool IsExplicitChoice(string? sourceId) =>
         !string.IsNullOrWhiteSpace(sourceId) &&
@@ -92,16 +66,14 @@ internal static class DownloadSources
     /// Otherwise <see cref="SourceFilterVariable"/> may narrow it for diagnostics, and failing that every
     /// source able to deliver the package is tried.
     /// </summary>
-    public static IReadOnlyList<DownloadSource> Active(string? sourceId, PayloadPackage package)
+    public static IReadOnlyList<DownloadSource> Active(string? sourceId)
     {
         if (IsExplicitChoice(sourceId))
         {
-            var chosen = All.Where(s => string.Equals(s.Id, sourceId, StringComparison.OrdinalIgnoreCase)).ToList();
-            if (chosen.Count > 0) return chosen;
-            AppPaths.Log(Loc.T("Fetch.UnknownFilter", sourceId, string.Join(" | ", All.Select(s => s.Id))));
+            return All.Where(s => string.Equals(s.Id, sourceId, StringComparison.OrdinalIgnoreCase)).ToArray();
         }
 
-        var candidates = For(package);
+        var candidates = All;
         var filter = Environment.GetEnvironmentVariable(SourceFilterVariable);
         if (string.IsNullOrWhiteSpace(filter)) return candidates;
 
@@ -131,13 +103,6 @@ internal static class DownloadSources
             .ToArray();
     }
 
-    /// <summary>
-    /// Ranks within each package, the full package first, so automatic mode never settles for the
-    /// frame-generation files while the full package is reachable.
-    /// </summary>
     public static IReadOnlyList<DownloadSource> Rank(IReadOnlyList<DownloadSource> sources, IReadOnlyList<ModFetcher.SourceProbe> probes) =>
-        sources.GroupBy(s => s.Package)
-            .OrderBy(g => g.Key == PayloadPackage.Full ? 0 : 1)
-            .SelectMany(g => RankIds(g.Select(s => s.Id).ToArray(), probes).Select(id => g.First(s => s.Id == id)))
-            .ToArray();
+        RankIds(sources.Select(s => s.Id).ToArray(), probes).Select(id => sources.First(s => s.Id == id)).ToArray();
 }

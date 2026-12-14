@@ -48,7 +48,7 @@ public partial class SourcePickerDialog : Window
 
     private void BuildList()
     {
-        var sources = ModFetcher.AvailableSources.Where(s => s.Package == Package).ToArray();
+        var sources = ModFetcher.AvailableSources;
         if (!sources.Any(s => s.Id == _sourceId)) _sourceId = ModFetcher.AutoSourceId;
         var order = ModFetcher.RankSourceIds(sources.Select(s => s.Id).ToArray(),
             _probes ?? Array.Empty<ModFetcher.SourceProbe>());

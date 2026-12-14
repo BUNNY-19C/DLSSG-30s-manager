@@ -19,14 +19,14 @@ public static class PayloadVerifier
 {
     /// <summary>
     /// Verifies a staged payload laid out like the upstream repository. With <paramref name="expected"/>
-    /// null the release is identified from the INI template's hash (offline imports).
+    /// null the release is identified by template and, for shared templates, proxy hash.
     /// </summary>
     public static PayloadVerification Verify(string staging, PayloadManifest? expected = null, bool checkSignatures = true)
     {
         var ini = Path.Combine(staging, ModSource.IniName);
         if (!File.Exists(ini)) return PayloadVerification.Reject(Loc.T("Fetch.Incomplete", ModSource.IniName));
 
-        var manifest = expected ?? PayloadCatalog.FindByIniHash(DeploymentService.Sha256(ini));
+        var manifest = expected ?? PayloadCatalog.Identify(DeploymentService.Sha256(ini), Path.Combine(staging, "version.dll"));
         if (manifest is null) return PayloadVerification.Reject(Loc.T("Fetch.UnknownRelease"));
 
         var missing = manifest.Files.Where(f => f.Required && !File.Exists(StagedPath(staging, f))).Select(f => f.Source).ToList();
@@ -73,12 +73,14 @@ public static class PayloadVerifier
     /// Copies a verified payload from staging (repository layout) into <paramref name="destination"/>
     /// (the manager's layout). Only files the manifest lists are copied.
     /// </summary>
-    public static int Publish(string staging, string destination, PayloadManifest manifest)
+    public static int Publish(string staging, string destination, PayloadManifest manifest,
+        PayloadPackage package = PayloadPackage.Any)
     {
         var copied = 0;
         var root = Path.GetFullPath(destination).TrimEnd('\\') + "\\";
         foreach (var file in manifest.Files)
         {
+            if (package == PayloadPackage.Base && file.Package == PayloadPackageKind.Full) continue;
             var source = StagedPath(staging, file);
             if (!File.Exists(source)) continue;
 

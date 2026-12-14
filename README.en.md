@@ -34,7 +34,7 @@ Future releases provide the **portable build only**. Open the **[latest release]
 
 - **Requirements**: Windows 10 / 11 x64. **No installation or separate .NET runtime is required.** Place the executable in a writable folder and run it.
 - **Mod files**: downloaded separately on first start, or manually through “Download / update mod files”.
-- See the [v1.15.0 release notes](docs/RELEASE-NOTES.md) and the [Mod files and licensing guide](docs/mod-files.md).
+- See the [v1.15.1 release notes](docs/RELEASE-NOTES.md) and the [Mod files and licensing guide](docs/mod-files.md).
 
 ## First use
 
@@ -63,7 +63,9 @@ Settings are stored per game. If saving fails, the error and retry action remain
 | **Saved, pending application** | Settings are saved but not applied; older records without a configuration snapshot also show this state |
 | **Applied** | Settings match the last deployment record; later changes require applying again and restarting the game |
 
-### Upstream 0.4.3
+### Upstream 0.4.3-bugfix2
+
+The [hotfix](https://github.com/sdli1995/dlssg_for_sm86/releases/tag/0.4.3-bugfix2) keeps the 0.4.3 settings. Both packages download the same 139 MiB release archive but install different components. Replace `--source raw` with `--source release` in older scripts.
 
 **NVIDIA R580 or newer is required.** Older drivers no longer fall back to PTX. Upstream may refuse older game frame-generation plugins; consult the game log for the reason.
 

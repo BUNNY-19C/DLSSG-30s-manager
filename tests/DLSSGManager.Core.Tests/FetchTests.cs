@@ -316,7 +316,7 @@ public class DownloadEndToEndTests : IDisposable
             new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(new byte[16]) });
         using var root = new TempDir();
 
-        var result = await ModFetcher.DownloadIntoAsync(root.Path, null, CancellationToken.None, sourceId: "jsdelivr");
+        var result = await ModFetcher.DownloadIntoAsync(root.Path, null, CancellationToken.None, sourceId: "release-proxy");
 
         Assert.False(result.Ok);
         Assert.False(Directory.Exists(Path.Combine(root.Path, ModStore.VersionsDirName)) &&
@@ -328,18 +328,22 @@ public class DownloadEndToEndTests : IDisposable
     public async Task Exact_release_from_any_source_installs_as_the_active_version()
     {
         var repo = LocalRelease();
-        if (repo is null) return; // needs the real 0.4.1 files in mod/; CI skips
+        if (repo is null) return; // needs the real full release in mod/; CI skips
+        using var bytes = new MemoryStream();
+        using (var zip = new ZipArchive(bytes, ZipArchiveMode.Create, leaveOpen: true))
+            foreach (var file in PayloadCatalog.Supported.Files)
+            {
+                var path = Path.Combine(repo, file.Destination);
+                if (File.Exists(path)) zip.CreateEntryFromFile(path, file.Source, CompressionLevel.NoCompression);
+            }
         PayloadHttp.TestHandler = () => new ScriptedHandler((request, _) =>
         {
-            var path = request.RequestUri!.AbsolutePath;
-            var file = PayloadCatalog.Supported.Files.FirstOrDefault(f => path.EndsWith("/" + f.Source, StringComparison.Ordinal));
-            if (file is null) return new HttpResponseMessage(HttpStatusCode.NotFound);
-            var bytes = File.ReadAllBytes(Path.Combine(repo, file.Destination.Replace('/', Path.DirectorySeparatorChar)));
-            return new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(bytes) };
+            Assert.EndsWith($"/dlssg-release-{ModFetcher.SupportedRelease}-x64.zip", request.RequestUri!.AbsolutePath);
+            return new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(bytes.ToArray()) };
         });
         using var root = new TempDir();
 
-        var result = await ModFetcher.DownloadIntoAsync(root.Path, null, CancellationToken.None, sourceId: "ghproxy");
+        var result = await ModFetcher.DownloadIntoAsync(root.Path, null, CancellationToken.None, sourceId: "release-proxy");
 
         Assert.True(result.Ok, result.Message + "\n" + string.Join("\n", result.Lines));
         Assert.Equal(ModFetcher.SupportedRelease, ModStore.ActiveVersion(root.Path));
@@ -352,7 +356,8 @@ public class DownloadEndToEndTests : IDisposable
         while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "DLSSGManager.sln"))) dir = dir.Parent;
         if (dir is null) return null;
         var active = ModStore.ActiveDirectory(Path.Combine(dir.FullName, "mod"));
-        return PayloadVerifier.CheckInstalled(active, PayloadCatalog.Supported) is null && File.Exists(Path.Combine(active, "version.dll"))
+        return PayloadVerifier.CheckInstalled(active, PayloadCatalog.Supported) is null &&
+               PayloadCatalog.Supported.Files.Where(f => f.Required || f.Package == PayloadPackageKind.Full).All(f => File.Exists(Path.Combine(active, f.Destination)))
             ? active : null;
     }
 }

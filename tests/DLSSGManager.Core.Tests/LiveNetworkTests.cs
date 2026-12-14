@@ -23,11 +23,13 @@ public class LiveNetworkTests
         if (!Enabled) return;
         using var root = new TempDir();
 
-        var result = await ModFetcher.DownloadIntoAsync(root.Path, null, CancellationToken.None, sourceId: "raw",
+        var result = await ModFetcher.DownloadIntoAsync(root.Path, null, CancellationToken.None, sourceId: "release",
             package: PayloadPackage.Base);
 
         Assert.True(result.Ok, result.Message + "\n" + string.Join("\n", result.Lines));
         Assert.Equal(ModFetcher.SupportedRelease, ModStore.ActiveVersion(root.Path));
         Assert.Null(PayloadVerifier.CheckInstalled(ModStore.ActiveDirectory(root.Path), PayloadCatalog.Supported));
+        Assert.All(PayloadCatalog.Supported.Files.Where(f => f.Package == PayloadPackageKind.Full),
+            f => Assert.False(File.Exists(Path.Combine(ModStore.ActiveDirectory(root.Path), f.Destination))));
     }
 }

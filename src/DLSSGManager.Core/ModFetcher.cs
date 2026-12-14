@@ -21,8 +21,7 @@ namespace DLSSGManager;
 /// </summary>
 public static partial class ModFetcher
 {
-    public const string SupportedRelease = "0.4.3";
-    private const string RepoRef = SupportedRelease;
+    public const string SupportedRelease = "0.4.3-bugfix2";
 
     /// <summary>
     /// File the downloader leaves in a release folder to name the release. The shipped INI stopped
@@ -43,9 +42,6 @@ public static partial class ModFetcher
     private const int ProbeBytes = 512 * 1024;
 
     private static readonly TimeSpan ProbeTimeout = TimeSpan.FromSeconds(6);
-
-    /// <summary>File a per-file source is timed with: large, and present in every release of the layout.</summary>
-    private const string ProbeFile = "dlssg_sm86/kernels/fg_kernels.dll";
 
     /// <summary>A source attempt is repeated once before moving on; transient request failures are already retried by the HTTP pipeline.</summary>
     private const int AttemptsPerSource = 2;
@@ -108,11 +104,11 @@ public static partial class ModFetcher
                                      long TotalBytes, string Error);
 
     /// <summary>A source as presented to the user: a stable id to pass back, plus text in the active language.</summary>
-    public sealed record SourceOption(string Id, string Name, string Note, bool Official, PayloadPackage Package);
+    public sealed record SourceOption(string Id, string Name, string Note, bool Official);
 
     /// <summary>The sources a user may choose from, in the order they would be tried.</summary>
     public static IReadOnlyList<SourceOption> AvailableSources => DownloadSources.All
-        .Select(s => new SourceOption(s.Id, s.Name, Loc.T($"Fetch.Note.{s.Id}"), s.Official, s.Package))
+        .Select(s => new SourceOption(s.Id, s.Name, Loc.T($"Fetch.Note.{s.Id}"), s.Official))
         .ToArray();
 
     /// <inheritdoc cref="DownloadSources.RankIds"/>
@@ -164,71 +160,43 @@ public static partial class ModFetcher
     /// <summary>
     /// Reads which release upstream is publishing, without downloading the payload.
     ///
-    /// Two probes, cheapest first: the INI's own <c>; Native x.y.z.</c> banner while that exists, and
-    /// otherwise the version in the README's title. Advisory only: a failed probe returns null, because
-    /// a blocked endpoint must never be the reason a first run cannot get its files.
+    /// Advisory only: the download remains pinned even if the latest tag changes.
     /// </summary>
     public static async Task<string?> DetectLatestVersionAsync(CancellationToken ct)
     {
-        var official = DownloadSources.OfficialFile;
-        foreach (var probe in new[] { ModSource.IniName, "README.md" }.Select(p => official.UrlFor(DownloadSources.RepoPath, RepoRef, p)))
+        var probe = new Uri($"https://api.github.com/repos/{DownloadSources.RepoPath}/releases/latest");
+        try
         {
-            try
-            {
-                using var client = PayloadHttp.Payload();
-                using var response = await HttpTransfer.GetCheckedAsync(client, probe, ct).ConfigureAwait(false);
-
-                var text = await response.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
-                var version = ModSource.ReadVersionFromText(text) ?? ReadVersionFromReadme(text);
-                if (version is not null) return version;
-            }
-            catch (OperationCanceledException)
-            {
-                throw;
-            }
-            catch (Exception ex)
-            {
-                AppPaths.Log("探测上游版本失败（" + probe + "）: " + ex.Message);
-            }
+            using var client = PayloadHttp.Payload();
+            using var response = await HttpTransfer.GetCheckedAsync(client, probe, ct).ConfigureAwait(false);
+            response.EnsureSuccessStatusCode();
+            using var json = System.Text.Json.JsonDocument.Parse(await response.Content.ReadAsStringAsync(ct).ConfigureAwait(false));
+            var tag = json.RootElement.GetProperty("tag_name").GetString();
+            return ModStore.IsSafeLabel(tag) ? tag : null;
         }
-
-        return null;
-    }
-
-    /// <summary>
-    /// Pulls the release number out of the README's title, e.g. "# DLSSG for SM86（Proxy）- 0.3.0 版本".
-    /// Only the first headings are searched: dotted numbers further down are about the bundled runtime
-    /// generations (310.9, 310.1) and are not the release number.
-    /// </summary>
-    internal static string? ReadVersionFromReadme(string text)
-    {
-        foreach (var line in text.Split('\n').Take(10))
+        catch (Exception ex) when (!ct.IsCancellationRequested)
         {
-            if (!line.StartsWith('#')) continue;
-
-            var m = System.Text.RegularExpressions.Regex.Match(line, @"([0-9]+\.[0-9]+(?:\.[0-9]+)+)");
-            if (m.Success) return m.Groups[1].Value;
+            AppPaths.Log("探测上游版本失败（" + probe + "）: " + ex.Message);
+            return null;
         }
-
-        return null;
     }
 
     // ---- speed tests ---------------------------------------------------------------------------
 
     /// <summary>
     /// Times every source able to deliver <paramref name="package"/>, all at once: a ranged read of the
-    /// release archive, or of one large payload file for per-file sources. Never throws for a source that
+    /// release archive. Never throws for a source that
     /// fails; the result says so instead.
     /// </summary>
     public static async Task<IReadOnlyList<SourceProbe>> ProbeSourcesAsync(PayloadPackage package, CancellationToken ct) =>
-        await Task.WhenAll(DownloadSources.For(package).Select(s => ProbeAsync(s, ct))).ConfigureAwait(false);
+        await Task.WhenAll(DownloadSources.All.Select(s => ProbeAsync(s, ct))).ConfigureAwait(false);
 
     private static async Task<SourceProbe> ProbeAsync(DownloadSource source, CancellationToken ct)
     {
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
         timeout.CancelAfter(ProbeTimeout);
 
-        var url = source.UrlFor(DownloadSources.RepoPath, RepoRef, source.IsArchive ? null : ProbeFile);
+        var url = source.UrlFor(DownloadSources.RepoPath, SupportedRelease);
         var watch = Stopwatch.StartNew();
         var latency = TimeSpan.Zero;
 
@@ -300,7 +268,13 @@ public static partial class ModFetcher
             return unavailable;
         }
 
-        var sources = DownloadSources.Active(sourceId, package);
+        var sources = DownloadSources.Active(sourceId);
+        if (sources.Count == 0)
+        {
+            var unavailable = new OpResult();
+            unavailable.Fail(Loc.T("Fetch.UnknownSource", sourceId, string.Join(" | ", DownloadSources.All.Select(s => s.Id))));
+            return unavailable;
+        }
         var singleSource = sources.Count == 1 && DownloadSources.IsExplicitChoice(sourceId);
 
         if (!singleSource && sources.Count > 1)
@@ -331,7 +305,7 @@ public static partial class ModFetcher
                 var skipped = false;
                 try
                 {
-                    result = await AttemptAsync(source, destination, progress, attemptCt, byteProgress, gate, runtimeModel)
+                    result = await AttemptAsync(source, destination, progress, attemptCt, byteProgress, gate, package)
                         .ConfigureAwait(false);
                 }
                 catch (OperationCanceledException) when (!ct.IsCancellationRequested)
@@ -364,7 +338,7 @@ public static partial class ModFetcher
     }
 
     private static async Task<OpResult> AttemptAsync(DownloadSource source, string destination, IProgress<string>? progress,
-        CancellationToken ct, IProgress<FetchProgress>? byteProgress, DownloadGate? gate, string runtimeModel)
+        CancellationToken ct, IProgress<FetchProgress>? byteProgress, DownloadGate? gate, PayloadPackage package)
     {
         var r = new OpResult();
         var staging = NewStagingFolder();
@@ -373,23 +347,16 @@ public static partial class ModFetcher
         {
             // Official and mirror downloads must match the same supported tag.
             var manifest = PayloadCatalog.Supported;
-            if (source.IsArchive)
-            {
-                await FetchArchiveAsync(source, staging, r, progress, ct, byteProgress, gate).ConfigureAwait(false);
-                if (!manifest.Files.Where(f => f.Package == PayloadPackageKind.Full)
-                    .All(f => File.Exists(Path.Combine(staging, f.Source))))
-                    throw new InvalidOperationException(Loc.T("Manage.NeedFullPackage"));
-            }
-            else
-            {
-                await FetchIndividualFilesAsync(source, staging, r, progress, ct, byteProgress, gate, runtimeModel).ConfigureAwait(false);
-            }
+            await FetchArchiveAsync(source, staging, r, progress, ct, byteProgress, gate).ConfigureAwait(false);
+            if (!manifest.Files.Where(f => f.Package == PayloadPackageKind.Full)
+                .All(f => File.Exists(Path.Combine(staging, f.Source))))
+                throw new InvalidOperationException(Loc.T("Manage.NeedFullPackage"));
 
             ct.ThrowIfCancellationRequested();
             progress?.Report(Loc.T("Fetch.Verifying"));
             byteProgress?.Report(new FetchProgress(source.Name, 1, 1, 0, -1, 0, FetchPhase.Verifying));
 
-            if (!InstallStaged(staging, destination, manifest, r).Accepted) return r;
+            if (!InstallStaged(staging, destination, manifest, r, package).Accepted) return r;
 
             r.Message = Loc.T("Fetch.UpdatedVersion", manifest.Version, source.Name);
         }
@@ -416,7 +383,7 @@ public static partial class ModFetcher
         try
         {
             using var client = PayloadHttp.Payload();
-            var total = await HttpTransfer.TransferAsync(client, source.UrlFor(DownloadSources.RepoPath, RepoRef, null), archive,
+            var total = await HttpTransfer.TransferAsync(client, source.UrlFor(DownloadSources.RepoPath, SupportedRelease), archive,
                 ArchiveExtractor.MaxArchiveBytes,
                 (done, size, speed) => byteProgress?.Report(new FetchProgress(source.Name, 1, 1, done, size, speed)),
                 gate, ct).ConfigureAwait(false);
@@ -430,51 +397,6 @@ public static partial class ModFetcher
         {
             TryDelete(archive);
         }
-    }
-
-    private static async Task FetchIndividualFilesAsync(DownloadSource source, string staging, OpResult r, IProgress<string>? progress,
-        CancellationToken ct, IProgress<FetchProgress>? byteProgress, DownloadGate? gate, string runtimeModel)
-    {
-        using var client = PayloadHttp.Payload();
-        Directory.CreateDirectory(staging);
-
-        long total = 0;
-        var done = 0;
-
-        // SR and RR files come only with the release archive.
-        var files = PayloadCatalog.Supported.Files.Where(f => f.Package == PayloadPackageKind.Base).ToArray();
-        foreach (var file in files)
-        {
-            await (gate?.WaitAsync(ct) ?? Task.CompletedTask).ConfigureAwait(false);
-            ct.ThrowIfCancellationRequested();
-            done++;
-            progress?.Report(Loc.T("Fetch.Downloading", file.Source, done, files.Length));
-
-            var url = source.UrlFor(DownloadSources.RepoPath, RepoRef, BuildCatalog.RemotePath(file.Source, runtimeModel));
-            var target = Path.Combine(staging, file.Source.Replace('/', Path.DirectorySeparatorChar));
-            Directory.CreateDirectory(Path.GetDirectoryName(target)!);
-
-            try
-            {
-                var index = done;
-                // A file larger than the manifest says cannot be the release; stop reading there.
-                // Documentation is not pinned, so it only gets the overall cap.
-                var cap = ArchiveExtractor.MaxArchiveBytes - total;
-                if (file.Kind != PayloadFileKind.Doc) cap = Math.Min(file.Size, cap);
-                total += await HttpTransfer.TransferAsync(client, url, target, cap,
-                    (fileBytes, size, speed) => byteProgress?.Report(new FetchProgress(source.Name, index, files.Length, fileBytes, size, speed)),
-                    gate, ct).ConfigureAwait(false);
-            }
-            catch (Exception ex) when (!file.Required && ex is not OperationCanceledException)
-            {
-                if (File.Exists(target)) File.Delete(target);
-                done--;
-                // Optional files (readme, notices) may legitimately be absent; note and move on.
-                r.Note(Loc.T("Fetch.SkippedOptional", file.Source, ex.Message));
-            }
-        }
-
-        r.Note(Loc.T("Fetch.DownloadedCount", $"{total / 1024 / 1024.0:F1}", done, files.Length));
     }
 
     // ---- offline import ------------------------------------------------------------------------
@@ -556,7 +478,8 @@ public static partial class ModFetcher
     /// folder under the mod root (<see cref="ModStore"/>). With <paramref name="expected"/> null the
     /// release is identified from the payload itself.
     /// </summary>
-    private static PayloadVerification InstallStaged(string staging, string destination, PayloadManifest? expected, OpResult r)
+    private static PayloadVerification InstallStaged(string staging, string destination, PayloadManifest? expected, OpResult r,
+        PayloadPackage package = PayloadPackage.Any)
     {
         var verified = PayloadVerifier.Verify(staging, expected);
         r.Note(verified.Message);
@@ -569,8 +492,8 @@ public static partial class ModFetcher
         var manifest = verified.Manifest!;
         var copied = 0;
         var active = ModStore.Activate(destination, manifest.Version,
-            folder => copied = PayloadVerifier.Publish(staging, folder, manifest), r);
-        if (!verified.HasSuperResolution) r.Note(Loc.T("Manage.NeedFullPackage"));
+            folder => copied = PayloadVerifier.Publish(staging, folder, manifest, package), r);
+        if (package == PayloadPackage.Base || !verified.HasSuperResolution) r.Note(Loc.T("Manage.NeedFullPackage"));
 
         r.Note(Loc.T("Fetch.Updated", copied, active));
         return verified;

@@ -11,7 +11,7 @@ public class PayloadTests
         public string Staging => _temp.Path;
         public PayloadManifest Manifest { get; }
 
-        public StagedRelease(string version = "9.9.9", bool schema043 = false)
+        public StagedRelease(string version = "9.9.9", bool schema043 = false, Guid? template = null)
         {
             var files = new List<PayloadFile>();
             void Add(string source, string destination, PayloadFileKind kind, PayloadSigner signer, PayloadPackageKind package, byte[] bytes)
@@ -28,7 +28,7 @@ public class PayloadTests
 
             Add("dlssg_sm86.ini", "dlssg_sm86.ini", PayloadFileKind.Config, PayloadSigner.None, PayloadPackageKind.Base,
                 System.Text.Encoding.UTF8.GetBytes((schema043 ? DeploymentFixture.Ini043 : DeploymentFixture.Ini041) +
-                    "\n; " + Guid.NewGuid()));
+                    "\n; " + (template ?? Guid.NewGuid())));
             Add("version.dll", "version.dll", PayloadFileKind.Proxy, PayloadSigner.Project, PayloadPackageKind.Base, DeploymentFixture.Random());
             Add("alternatives/winmm.dll", "altnative/winmm.dll", PayloadFileKind.Proxy, PayloadSigner.Project, PayloadPackageKind.Base, DeploymentFixture.Random());
             foreach (var runtime in ModSource.RequiredRuntimeFiles)
@@ -59,8 +59,9 @@ public class PayloadTests
     {
         var manifest = PayloadCatalog.Supported;
 
-        Assert.Equal("0.4.3", ModFetcher.SupportedRelease);
-        Assert.Equal("0.4.3", manifest.Version);
+        Assert.Equal("0.4.3-bugfix2", ModFetcher.SupportedRelease);
+        Assert.Equal(ModFetcher.SupportedRelease, manifest.Version);
+        Assert.Equal(PayloadCatalog.Find("0.4.3")!.Ini!.Sha256, manifest.Ini!.Sha256);
         Assert.True(manifest.Capabilities.Schema041);
         Assert.True(manifest.Capabilities.Schema043);
         Assert.Contains(manifest.Files, f => f.Destination == "version.dll" && f.Signer == PayloadSigner.Project);
@@ -71,6 +72,32 @@ public class PayloadTests
         Assert.Contains(manifest.Files, f => f.Destination == "dlssg_sm86/rr/rr_kernels.dll" && f.Signer == PayloadSigner.Project);
         Assert.All(manifest.Files.Where(f => f.Destination.Contains("nvngx")), f => Assert.Equal(PayloadSigner.Nvidia, f.Signer));
         Assert.Contains("CA221AE4669D95DBECD1A24055C772D66CB5A4AF", ProjectSigning.PinnedThumbprints);
+    }
+
+    [Fact]
+    public void Shared_template_distinguishes_hotfix_and_rejects_mixed_files()
+    {
+        var id = Guid.NewGuid();
+        using var original = new StagedRelease(template: id);
+        using var fix = new StagedRelease("9.9.9-fix", template: id);
+        using var a = PayloadCatalog.AddForTesting(original.Manifest);
+        using var b = PayloadCatalog.AddForTesting(fix.Manifest);
+        foreach (var release in new[] { original, fix })
+            Assert.Same(release.Manifest, PayloadVerifier.Verify(release.Staging, checkSignatures: false).Manifest);
+        File.Copy(original.Path("version.dll"), fix.Path("version.dll"), true);
+        Assert.False(PayloadVerifier.Verify(fix.Staging, checkSignatures: false).Accepted);
+        File.Delete(fix.Path("version.dll"));
+        Assert.False(PayloadVerifier.Verify(fix.Staging, checkSignatures: false).Accepted);
+    }
+
+    [Fact]
+    public void Base_install_from_archive_omits_full_files()
+    {
+        using var fix = new StagedRelease(schema043: true);
+        using var root = new TempDir();
+        PayloadVerifier.Publish(fix.Staging, root.Path, fix.Manifest, PayloadPackage.Base);
+        foreach (var file in fix.Manifest.Files)
+            Assert.Equal(file.Package == PayloadPackageKind.Base, File.Exists(Path.Combine(root.Path, file.Destination)));
     }
 
     [Theory]

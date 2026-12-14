@@ -2,7 +2,7 @@
 
 面向接手本项目的人（或未来的自己）。README 讲"怎么用"，这里讲"为什么这么做、改的时候会踩到什么"。
 
-- 当前版本为 **v1.15.0**，适配上游 0.4.3。完整包新增光线重建，INI 新增帧生成模式、超分档位与调试选项，适配细节见第 9 节。
+- 当前版本为 **v1.15.1**，适配上游 0.4.3-bugfix2。INI 与 0.4.3 相同，离线导入再按 version.dll 哈希区分；两种包均取 Release ZIP，基础包校验后排除 Full 组件。配置见第 9 节。
 - **上游 0.4.2**：布局与 INI 结构都没变，只需新增 `Payload/Manifests/0.4.2.json` 并改 `ModFetcher.SupportedRelease`。两处需要留意：
   - **`[XeSSFG] UseHudless=Auto` 语义变了**：0.4.2 起 Auto 与 `0` 相同（整幅画面含 UI 一起插值），不再是"优先用无 HUD 画面"。管理器照原值写，界面文案已改。
   - 新增 `[Logging] Directory` 键（日志目录）。管理器不覆写它，沿用上游模板值；自己加的进阶键只有 `FrameTiming`。
@@ -230,7 +230,7 @@ $up.files | % { (Get-FileHash (Join-Path ex ($_.path -replace '/','\'))).Hash -e
 Select-String -Path ex/dlssg_sm86.ini -Pattern '^\s*[A-Za-z_]\w*\s*=' | % { $_.Line.Trim() }
 # 4. 证书指纹（项目 D963A96D… / NVIDIA 7B7B0B66…）
 Get-AuthenticodeSignature ex/version.dll | % { $_.Status; $_.SignerCertificate.Thumbprint }
-# 5. per-file 源也必须一致（raw@tag），国内用户主要走这类源
+# 5. 对比 raw@tag 与 Release；0.4.3-bugfix2 的 raw 仍为旧 DLL，故已停用逐文件源
 Invoke-WebRequest "https://raw.githubusercontent.com/$r/$ref/version.dll" -OutFile v.dll
 (Get-FileHash v.dll).Hash
 ```

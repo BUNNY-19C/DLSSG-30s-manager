@@ -153,9 +153,9 @@ public sealed class ModSource
     /// </summary>
     public bool IsLegacySchema => IniText.Contains("Router=", StringComparison.OrdinalIgnoreCase);
     public bool UsesRuntimeDirectory => IniText.Contains("[DLSSG]", StringComparison.OrdinalIgnoreCase);
-    public bool Supports041 => Has041Schema(IniText) ||
+    public bool Supports041 => Has041Schema(IniText) || PayloadCatalog.Find(Version)?.Capabilities.Schema041 == true ||
         (System.Version.TryParse(Version.TrimStart('v'), out var version) && version >= new System.Version(0, 4, 1));
-    public bool Supports043 => Has043Schema(IniText) ||
+    public bool Supports043 => Has043Schema(IniText) || PayloadCatalog.Find(Version)?.Capabilities.Schema043 == true ||
         (System.Version.TryParse(Version.TrimStart('v'), out var version) && version >= new System.Version(0, 4, 3));
 
     /// <summary>
